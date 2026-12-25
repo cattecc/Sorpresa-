@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tulipanes blancos</title>
+<meta name="claude:search" content="Animación de un ramo de tulipanes blancos que se forma punto por punto sobre fondo negro. Se toca la pantalla para verla otra vez. Arte generativo con partículas.">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+body{display:flex;align-items:center;justify-content:center}
+canvas{display:block;touch-action:manipulation}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Ramo de tulipanes blancos formándose. Toca para repetir."></canvas>
+<script>
+const W=564,H=1044,cv=document.getElementById('c'),g=cv.getContext('2d');
+// x, y, ancho, alto, giro, tono verde  (en orden: del fondo al frente)
+const T=[[73,205,115,120,-12,.8],[133,320,155,172,-7,0],[270,405,135,167,13,0],[420,488,138,142,-6,0],[143,500,138,182,-27,0],[470,700,122,138,55,.7],[378,610,152,172,28,0],[265,570,135,176,-3,0],[90,635,118,146,-80,0],[370,765,130,132,8,.1],[215,745,136,132,-46,.6]];
+// desvío, ancho, altura, luz
+const P=[[-.2,.27,1,.7],[.2,.27,.98,.62],[-.24,.28,.93,.86],[.24,.28,.91,.8],[.02,.33,.86,.98]];
+let layers,parts,next,live,t0,k;
+const R=(a,b)=>a+Math.random()*(b-a),cl=v=>Math.max(0,Math.min(1,v));
+const rgb=(r,gr,b)=>`rgb(${r|0},${gr|0},${b|0})`;
+
+function add(layer,x,y,c,s,at){
+  const a=R(0,6.283),d=R(30,160);
+  parts.push({l:layer,x,y,c,s,at,sx:x+Math.cos(a)*d,sy:y+Math.sin(a)*d+60});
+}
+function build(){
+  parts=[];
+  // tallos: crecen desde abajo hacia la flor
+  T.forEach(([cx,cy,w,h,deg],i)=>{
+    const a=deg*Math.PI/180,ux=Math.sin(a),uy=-Math.cos(a);
+    const p0=[cx-ux*h*.47,cy-uy*h*.47];
+    const p1=i==0?[-25,430]:[p0[0]-ux*100,p0[1]-uy*100+20];
+    const p2=[322+(i%5)*9,850+(i%3)*20],p3=[360+i*9,1060];
+    for(let n=0;n<1500;n++){
+      const t=n/1500,m=1-t,v=R(-1,1);
+      const q=j=>m*m*m*p0[j]+3*m*m*t*p1[j]+3*m*t*t*p2[j]+t*t*t*p3[j];
+      const L=1-Math.abs(v+.25)*.65;
+      add(0,q(0)+v*4.6,q(1),rgb(40+100*L,62+112*L,28+62*L),2.4,(1-t)*2600+R(0,250));
+    }
+  });
+  // flores
+  T.forEach(([cx,cy,w,h,deg,green],i)=>{
+    const a=deg*Math.PI/180,co=Math.cos(a),si=Math.sin(a),start=2200+i*520;
+    P.forEach(([off,pw,ht,light],j)=>{
+      for(let r=0;r<=54;r++)for(let c=0;c<=30;c++){
+        const u=cl((r+R(-.5,.5))/54),v=cl((c+R(-.5,.5))/30)*2-1;
+        const hw=w*pw*Math.pow(Math.sin(Math.PI*(.09+.875*u)),.65)*(1-.45*u**8);
+        const x=off*w*Math.sin(u*2.25)+v*hw;
+        const y=h/2-u*h*ht+v*v*h*.04*u;
+        let L=light*(.66+.34*Math.sin(u*2.4+.3))-.13*v
+          +.045*Math.sin(v*17+u*3+j)            // nervaduras
+          -.09*Math.exp(-v*v*90)*(1-u*.5);      // pliegue central
+        if(Math.abs(v)>.91)L+=v<0?.13:-.12;     // borde
+        L=cl(L+R(-.025,.025));
+        const gm=cl(green*Math.exp(-v*v*12)*Math.sin(u*3)*(j==4||j==1?1:.4)+(.3-u)*1.6);
+        const base=18+228*L;
+        add(i+1,cx+x*co-y*si,cy+x*si+y*co,
+          rgb(base-gm*65,base+3-gm*12,base-2-gm*105),3.1,
+          start+j*260+u*900+R(0,220));
+      }
+    });
+  });
+  parts.sort((p,q)=>p.at-q.at);
+}
+function reset(){
+  const s=Math.min(innerWidth/W,innerHeight/H),d=Math.min(devicePixelRatio||1,2);
+  k=Math.min(s*d,1.6);
+  cv.width=W*k;cv.height=H*k;cv.style.width=W*s+'px';cv.style.height=H*s+'px';
+  layers=Array.from({length:T.length+1},()=>{
+    const c=document.createElement('canvas');c.width=cv.width;c.height=cv.height;
+    const x=c.getContext('2d');x.scale(k,k);return {c,x};
+  });
+  build();next=0;live=[];t0=null;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)t0=-1e9;
+}
+const DUR=1100;
+function frame(now){
+  if(t0===null)t0=now;
+  const t=now-t0;
+  while(next<parts.length&&parts[next].at<=t)live.push(parts[next++]);
+  const flying=[];
+  live=live.filter(p=>{
+    const e=(t-p.at)/DUR;
+    if(e>=1){
+      const x=layers[p.l].x;x.fillStyle=p.c;x.fillRect(p.x-p.s/2,p.y-p.s/2,p.s,p.s);
+      return false;
+    }
+    flying.push(p);return true;
+  });
+  g.setTransform(1,0,0,1,0,0);
+  g.fillStyle='#000';g.fillRect(0,0,cv.width,cv.height);
+  layers.forEach(l=>g.drawImage(l.c,0,0));
+  g.setTransform(k,0,0,k,0,0);
+  for(let n=0;n<flying.length;n+=3){   // polvo de luz en camino
+    const p=flying[n],e=(t-p.at)/DUR,q=1-(1-e)**3;
+    g.globalAlpha=e*.8;g.fillStyle=p.c;
+    g.fillRect(p.sx+(p.x-p.sx)*q,p.sy+(p.y-p.sy)*q,1.7,1.7);
+  }
+  g.globalAlpha=1;
+  requestAnimationFrame(frame);
+}
+cv.addEventListener('click',reset);
+let timer,lw=innerWidth;
+addEventListener('resize',()=>{if(innerWidth!==lw){lw=innerWidth;clearTimeout(timer);timer=setTimeout(reset,200)}});
+reset();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
